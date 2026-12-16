@@ -1,0 +1,9 @@
+# Local provider keys and environment overrides.
+.env
+.env.*
+!.env.example
+
+# Installed packages, Python cache files, and the webhook recovery queue.
+.venv/
+__pycache__/
+.jobs.sqlite3*

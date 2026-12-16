@@ -1,0 +1,6 @@
+fastapi
+uvicorn
+requests
+requests-negotiate-sspi
+openai
+python-dotenv

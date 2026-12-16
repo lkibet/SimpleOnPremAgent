@@ -1,0 +1,795 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <!-- FastAPI serves this page. The browser calls the worker's local APIs. -->
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <title>Enterprise Client Portal — Powered by Business Central</title>
+    <script defer src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <style>
+        /* Shared colors for text, panels, and status indicators. */
+        :root {
+            --ink: #172923;
+            --muted: #536660;
+            --line: #dbe5df;
+            --green: #17624c;
+            --green-dark: #124c3b;
+            --mint: #cff0dc;
+            --paper: #fff;
+            --canvas: #eff4f1;
+            --amber: #815016;
+            --amber-bg: #fff6e5;
+            --red: #9b3835;
+            --red-bg: #fff0ed;
+        }
+        /* Base typography, form defaults, and a visible keyboard focus outline. */
+        *, *::before, *::after { box-sizing: border-box; }
+        [hidden] { display: none !important; }
+        body {
+            margin: 0; color: var(--ink); background: var(--canvas);
+            font: 1rem/1.5 "Segoe UI", system-ui, sans-serif;
+            -webkit-font-smoothing: antialiased;
+        }
+        h1, h2, h3, h4, p, ul, dl, dd, fieldset { margin: 0; }
+        ul { padding: 0; list-style: none; }
+        button, input, textarea { font: inherit; }
+        button { cursor: pointer; }
+        button:disabled { cursor: not-allowed; opacity: .55; }
+        :focus-visible { outline: 2px solid #248565; outline-offset: 3px; }
+        /* Page width, branding, and the Business Central and model indicators. */
+        .frame { width: min(1440px, 100%); margin-inline: auto; padding-inline: clamp(16px, 3.5vw, 52px); }
+        .masthead { background: #132b23; color: white; border-bottom: 1px solid #285140; }
+        .masthead-inner { min-height: 76px; display: flex; justify-content: space-between; align-items: center; gap: 18px; padding-block: 12px; }
+        .brand { display: flex; align-items: center; gap: 13px; min-width: 0; }
+        .brand-mark {
+            width: 40px; height: 40px; flex: 0 0 40px; border-radius: 11px;
+            display: grid; grid-template: repeat(2, 7px) / repeat(2, 7px); gap: 3px; place-content: center;
+            background: #caefd6;
+        }
+        .brand-mark i { display: block; border-radius: 2px; background: #1e5c45; }
+        .brand-mark i:nth-child(2) { opacity: .58; }
+        .brand-mark i:nth-child(3) { opacity: .78; }
+        .brand strong { display: block; font-size: 1.04rem; letter-spacing: -.015em; }
+        .brand small { color: #bccec5; font-size: .79rem; }
+        .status-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+        .top-chip { display: inline-flex; align-items: center; gap: 7px; border-radius: 7px; padding: 5px 10px; font-size: .875rem; font-weight: 650; white-space: nowrap; }
+        .sync-chip { border: 1px solid #4c685d; }
+        .runtime-chip { background: #294a3b; color: #d8f4e3; font-family: ui-monospace, Consolas, monospace; }
+        .sync-dot { width: 8px; height: 8px; flex: 0 0 8px; border-radius: 50%; background: #a9bcb2; }
+        .sync-chip[data-state="online"] .sync-dot { background: #80dfa4; }
+        .sync-chip[data-state="offline"] .sync-dot { background: #ffa177; }
+        .page { padding-block: clamp(26px, 4vw, 46px) 72px; }
+        .intro { margin-bottom: 22px; }
+        .intro h1 { font-size: clamp(1.9rem, 4vw, 2.8rem); line-height: 1.08; letter-spacing: -.048em; font-weight: 750; }
+        .intro p { margin-top: 7px; color: var(--muted); }
+
+        /* The four status totals summarize all tasks currently loaded from BC. */
+        .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 24px; }
+        .kpi { min-width: 0; background: var(--paper); border: 1px solid var(--line); border-radius: 13px; padding: 15px 17px; }
+        .kpi-review { background: var(--amber-bg); border-color: #edd4aa; }
+        .kpi dt { color: var(--muted); font-size: .875rem; font-weight: 650; }
+        .kpi-review dt { color: var(--amber); }
+        .kpi dd { margin-top: 7px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+        .kpi-value { font-size: 2rem; font-weight: 750; line-height: 1; letter-spacing: -.06em; font-variant-numeric: tabular-nums; }
+        .kpi-icon { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 8px; background: #e8eee9; color: #486358; font-size: 1rem; font-weight: 750; }
+        .kpi-review .kpi-icon { background: #f5e4c1; color: var(--amber); }
+        .kpi-success .kpi-icon { background: #dcf1e4; color: var(--green); }
+        .kpi-failed .kpi-icon { background: var(--red-bg); color: var(--red); }
+        /* On wide screens, keep dispatch and the ledger beside the review queue. */
+        .workspace { display: grid; grid-template-columns: minmax(300px, .85fr) minmax(0, 1.4fr); gap: clamp(15px, 2vw, 24px); align-items: start; }
+        .side { display: grid; gap: 17px; min-width: 0; }
+        .panel { background: var(--paper); border: 1px solid var(--line); border-radius: 15px; box-shadow: 0 2px 4px #213a2c06; min-width: 0; }
+        .panel-content { padding: clamp(16px, 2vw, 23px); }
+        .panel-title { font-size: 1.2rem; line-height: 1.25; font-weight: 730; letter-spacing: -.023em; }
+        .subtle { color: var(--muted); font-size: .875rem; }
+        /* Form fields, the customer dropdown, prompt shortcuts, and action buttons. */
+        .form { display: grid; gap: 16px; margin-top: 19px; }
+        .label, .field-label { color: #263e33; font-size: .9rem; font-weight: 670; display: block; margin-bottom: 6px; }
+        .label-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+        .field {
+            display: block; width: 100%; min-width: 0; padding: 9px 11px; color: var(--ink);
+            background: #fcfefc; border: 1px solid #cad9d1; border-radius: 8px;
+        }
+        .field::placeholder { color: #62746b; }
+        textarea.field { resize: vertical; }
+        .prompt { min-height: 106px; }
+        .picker { position: relative; }
+        .picker .field { padding-right: 35px; }
+        .picker .field::-webkit-search-cancel-button { display: none; }
+        .caret { position: absolute; right: 14px; top: 15px; width: 8px; height: 8px; pointer-events: none; border-right: 1.7px solid #527265; border-bottom: 1.7px solid #527265; transform: rotate(45deg); }
+        .options { position: absolute; z-index: 5; top: calc(100% + 5px); width: 100%; max-height: 240px; overflow-y: auto; background: white; border: 1px solid #cbdad2; border-radius: 9px; box-shadow: 0 12px 24px #132b231a; }
+        .option { display: flex; gap: 5px 10px; flex-wrap: wrap; width: 100%; padding: 8px 11px; text-align: left; border: 0; background: white; color: var(--ink); font-size: .875rem; }
+        .option:hover, .option[data-active="true"] { background: #e8f3ec; }
+        .option-code { color: var(--green-dark); font-weight: 700; }
+        .option-empty { padding: 9px 11px; }
+        .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+        .prompt-chip { border: 1px solid #d8e6de; color: #275a47; background: #f4f9f5; padding: 4px 8px; border-radius: 6px; text-align: left; font-size: .875rem; }
+        .prompt-chip:hover { background: #e1efe6; }
+        .btn { display: inline-flex; align-items: center; justify-content: center; padding: 9px 13px; min-height: 40px; border-radius: 8px; font-weight: 685; font-size: .9rem; border: 1px solid transparent; }
+        .btn-primary { background: var(--green); color: white; }
+        .btn-primary:hover:enabled { background: var(--green-dark); }
+        .btn-secondary { background: white; color: var(--ink); border-color: #cbdad1; }
+        .btn-secondary:hover:enabled { background: #f0f6f1; }
+        .btn-link { min-height: 0; border: 0; padding: 0; color: var(--green-dark); background: transparent; text-decoration: underline; }
+        .notice { font-size: .875rem; color: var(--green-dark); overflow-wrap: anywhere; }
+        .notice[data-error="true"] { color: var(--red); }
+        /* The ledger shows the selected customer's figures and scrollable comment history. */
+        .ledger-head { display: flex; justify-content: space-between; gap: 9px; align-items: start; }
+        .ledger-customer { font-weight: 680; margin-top: 13px; overflow-wrap: anywhere; }
+        .ledger-customer + p { margin-top: 1px; }
+        .balance-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 9px; margin-top: 13px; }
+        .balance-grid > div { padding: 9px 10px; border-radius: 8px; background: #f1f6f2; min-width: 0; }
+        .balance-grid dt { font-size: .875rem; color: var(--muted); }
+        .balance-grid dd { font-size: clamp(1rem, 1.5vw, 1.25rem); font-variant-numeric: tabular-nums; font-weight: 730; overflow-wrap: anywhere; }
+        .history { margin-top: 17px; border-top: 1px solid var(--line); padding-top: 13px; }
+        .history h3 { font-size: .96rem; font-weight: 720; }
+        .comment-list { max-height: 345px; overflow-y: auto; margin-top: 5px; }
+        .comment-record { padding: 8px 0; border-bottom: 1px solid #edf2ef; }
+        .comment-record:last-child { border-bottom: 0; }
+        .comment-record p { overflow-wrap: anywhere; white-space: pre-wrap; }
+        .empty-copy { padding-block: 9px; }
+        /* Queue filters, task cards, status labels, and the proposal editor. */
+        .queue-header { padding: clamp(16px, 2vw, 23px); padding-bottom: 13px; border-bottom: 1px solid var(--line); }
+        .queue-heading { display: flex; align-items: start; justify-content: space-between; gap: 10px; }
+        .queue-heading p { margin-top: 4px; }
+        .queue-meta { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 15px; }
+        .filters { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+        .filter { border: 0; padding: 5px 9px; border-radius: 6px; font-size: .875rem; color: var(--muted); background: #f1f5f2; font-weight: 670; }
+        .filter[aria-pressed="true"] { background: #e0f0e5; color: #214e3a; }
+        .queue-body { display: grid; gap: 10px; padding: clamp(13px, 1.65vw, 20px); background: #f7faf8; border-radius: 0 0 15px 15px; }
+        .queue-empty { border: 1px dashed #ccd9d1; border-radius: 10px; padding: 29px 15px; text-align: center; }
+        .queue-error { padding: 9px 11px; background: var(--red-bg); border-radius: 8px; color: var(--red); }
+        .task-list { display: grid; gap: 10px; }
+        .task { min-width: 0; background: white; border: 1px solid var(--line); border-radius: 11px; padding: 14px; }
+        .task[data-state="PendingReview"] { border-color: #e7c88b; }
+        .task-head { display: flex; align-items: start; justify-content: space-between; gap: 9px; }
+        .task-title { font-size: .96rem; font-weight: 710; overflow-wrap: anywhere; }
+        .task-entry { color: var(--muted); font-size: .84rem; }
+        .pill { display: inline-flex; align-items: center; justify-content: center; border-radius: 6px; font-size: .875rem; font-weight: 700; padding: 3px 8px; white-space: nowrap; color: #465950; background: #e8efea; }
+        .pill[data-state="Processing"] { color: #285d82; background: #e4eff9; }
+        .pill[data-state="PendingReview"] { color: var(--amber); background: #fff0d3; }
+        .pill[data-state="Executed"], .pill[data-state="Unblocked"] { color: var(--green-dark); background: #e1f3e7; }
+        .pill[data-state="Failed"], .pill[data-state="Blocked"] { color: var(--red); background: var(--red-bg); }
+        .task-prompt { font-weight: 600; margin-top: 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
+        .reasoning { background: #f1f6f2; padding: 10px 11px; border-radius: 7px; margin-top: 10px; }
+        .reasoning h4, .saved-comment h4 { font-size: .875rem; font-weight: 720; }
+        .reasoning p, .saved-comment p { margin-top: 4px; white-space: pre-wrap; overflow-wrap: anywhere; }
+        .saved-comment { padding: 9px 11px; border-left: 2px solid #85ac95; margin-top: 10px; }
+        .review { margin-top: 12px; }
+        .review textarea { min-height: 64px; }
+        .review-controls { display: flex; justify-content: space-between; align-items: center; gap: 9px; flex-wrap: wrap; margin-top: 7px; }
+        .review .notice { margin-top: 6px; }
+        /* Reflow the workspace and controls on smaller screens. */
+        @media (max-width: 840px) {
+            .workspace { grid-template-columns: 1fr; }
+            .side { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+        }
+        @media (max-width: 590px) {
+            .masthead-inner { align-items: start; flex-direction: column; gap: 8px; }
+            .side { grid-template-columns: 1fr; }
+            .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .kpi { padding: 11px; }
+            .review-controls .btn-primary { width: 100%; }
+        }
+        /* Animate button colors only when the browser allows motion. */
+        @media (prefers-reduced-motion: no-preference) {
+            .btn, .prompt-chip { transition: background-color .13s, border-color .13s; }
+        }
+    </style>
+</head>
+<body>
+    <!-- The header reflects the worker's BC connection and the configured model mode. -->
+    <header class="masthead">
+        <div class="frame masthead-inner">
+            <div class="brand">
+                <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+                <div><strong>Enterprise Client Portal</strong><small>Powered by Business Central</small></div>
+            </div>
+            <div class="status-bar" aria-live="polite">
+                <span class="top-chip sync-chip" id="sync-chip"><span class="sync-dot" aria-hidden="true"></span><span id="sync-label">Connecting to BC280</span></span>
+                <span class="top-chip runtime-chip" id="runtime" hidden></span>
+            </div>
+        </div>
+    </header>
+
+    <main class="frame page">
+        <div class="intro">
+            <h1>Customer operations</h1>
+            <p>Dispatch account requests and review customer notes before committing them to Business Central.</p>
+        </div>
+
+        <!-- JavaScript fills these counts after reading the task list from BC. -->
+        <dl class="kpis" aria-label="Business Central task counts">
+            <div class="kpi"><dt>Queued / Processing</dt><dd><span class="kpi-value" id="kpi-active">—</span><span class="kpi-icon" aria-hidden="true">◔</span></dd></div>
+            <div class="kpi kpi-review"><dt>Pending Review</dt><dd><span class="kpi-value" id="kpi-review">—</span><span class="kpi-icon" aria-hidden="true">◇</span></dd></div>
+            <div class="kpi kpi-success"><dt>Executed</dt><dd><span class="kpi-value" id="kpi-done">—</span><span class="kpi-icon" aria-hidden="true">✓</span></dd></div>
+            <div class="kpi kpi-failed"><dt>Failed</dt><dd><span class="kpi-value" id="kpi-failed">—</span><span class="kpi-icon" aria-hidden="true">!</span></dd></div>
+        </dl>
+
+        <div class="workspace">
+            <div class="side">
+                <!-- Choose a customer and submit a new task. Prompt chips only fill the field. -->
+                <section class="panel panel-content" aria-labelledby="dispatch-title">
+                    <h2 class="panel-title" id="dispatch-title">Dispatch request</h2>
+                    <form class="form" id="dispatch-form">
+                        <div>
+                            <label class="label" for="customer-search">Customer</label>
+                            <div class="picker" id="customer-picker">
+                                <input class="field" type="search" id="customer-search" placeholder="Search by name or number" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="customer-options" aria-autocomplete="list">
+                                <span class="caret" aria-hidden="true"></span>
+                                <div class="options" id="customer-options" role="listbox" aria-label="Customers" hidden></div>
+                            </div>
+                            <p class="notice" id="customer-error" data-error="true" role="status" hidden></p>
+                        </div>
+                        <div>
+                            <div class="label-row">
+                                <label class="label" for="task-prompt">Task Prompt</label>
+                                <output class="subtle tabular-nums" for="task-prompt" id="prompt-count">0 / 500</output>
+                            </div>
+                            <textarea class="field prompt" id="task-prompt" rows="3" maxlength="500" placeholder="What should the worker check?" required></textarea>
+                            <div class="chips" aria-label="Suggested prompts">
+                                <button type="button" class="prompt-chip" data-prompt="Check balance and credit limit utilization. Summarize the account risk in a short comment. If the limit is zero, say no credit limit is set.">Credit limit &amp; risk check</button>
+                                <button type="button" class="prompt-chip" data-prompt="Summarize the customer's balance, credit limit, and blocked status in a one-line account standing note.">Account standing summary</button>
+                                <button type="button" class="prompt-chip" data-prompt="Use the customer's balance and blocked status to draft a short collection follow-up note. Use only facts in the customer record.">Collection follow-up note</button>
+                            </div>
+                        </div>
+                        <button class="btn btn-primary" id="submit-task" type="submit" disabled>Submit Request to BC</button>
+                        <p class="notice" id="dispatch-notice" role="status" hidden></p>
+                    </form>
+                </section>
+
+                <!-- Show the selected customer's current figures and saved BC comments. -->
+                <section class="panel panel-content" aria-labelledby="ledger-title">
+                    <div class="ledger-head">
+                        <h2 class="panel-title" id="ledger-title">Customer ledger</h2>
+                        <span class="pill" id="ledger-block" hidden></span>
+                    </div>
+                    <p class="subtle empty-copy" id="ledger-empty">Select a customer to see their BC financials and comments.</p>
+                    <div id="ledger-content" hidden>
+                        <p class="ledger-customer" id="ledger-name"></p>
+                        <p class="subtle" id="ledger-number"></p>
+                        <dl class="balance-grid">
+                            <div><dt>Balance (LCY)</dt><dd id="ledger-balance">—</dd></div>
+                            <div><dt>Credit Limit (LCY)</dt><dd id="ledger-limit">—</dd></div>
+                        </dl>
+                        <div class="history">
+                            <h3>Business Central comments</h3>
+                            <p class="subtle empty-copy" id="comments-message" role="status"></p>
+                            <ul class="comment-list" id="comments"></ul>
+                        </div>
+                    </div>
+                </section>
+            </div>
+
+            <!-- The queue shows BC tasks and provides controls for reviewing proposals. -->
+            <section class="panel" aria-labelledby="queue-title">
+                <header class="queue-header">
+                    <div class="queue-heading">
+                        <div>
+                            <h2 class="panel-title" id="queue-title">Agent review queue</h2>
+                            <p class="subtle">Review the full proposal before it is applied.</p>
+                        </div>
+                        <button class="btn btn-secondary" type="button" id="refresh-tasks">Refresh</button>
+                    </div>
+                    <div class="queue-meta">
+                        <div class="filters" aria-label="Filter queue">
+                            <button class="filter" type="button" data-filter="all" aria-pressed="true">All tasks</button>
+                            <button class="filter" type="button" data-filter="review" aria-pressed="false">Needs review</button>
+                        </div>
+                        <time class="subtle" id="queue-updated" hidden></time>
+                    </div>
+                </header>
+                <div class="queue-body">
+                    <p class="queue-error subtle" id="queue-error" role="status" hidden></p>
+                    <p class="queue-empty subtle" id="queue-empty">Loading tasks from BC280…</p>
+                    <div class="task-list" id="task-list"></div>
+                </div>
+            </section>
+        </div>
+    </main>
+
+    <!-- JavaScript copies this template once for each task card. -->
+    <template id="task-template">
+        <article class="task">
+            <div class="task-head">
+                <div><h3 class="task-title" data-node="customer"></h3><p class="task-entry" data-node="entry"></p></div>
+                <span class="pill" data-node="status"></span>
+            </div>
+            <p class="task-prompt" data-node="prompt"></p>
+            <section class="reasoning" data-node="reasoning-box" hidden><h4>Agent Reasoning</h4><p data-node="reasoning"></p></section>
+            <section class="saved-comment" data-node="saved-box" hidden><h4>Proposed Comment</h4><p data-node="saved-comment"></p></section>
+            <div class="review" data-node="review" hidden>
+                <label class="field-label" data-node="comment-label">Proposed Comment</label>
+                <textarea class="field" data-node="comment" maxlength="80" rows="2" spellcheck="true"></textarea>
+                <p class="notice" data-node="review-notice" data-error="true" role="status" hidden></p>
+                <div class="review-controls">
+                    <span class="subtle tabular-nums" data-node="comment-count"></span>
+                    <button class="btn btn-link" type="button" data-node="latest" hidden>Use latest proposal</button>
+                    <button class="btn btn-primary" type="button" data-node="approve">Approve &amp; Commit to Business Central</button>
+                </div>
+            </div>
+        </article>
+    </template>
+
+    <script>
+        "use strict";
+
+        // Keep references to the main controls and use the browser's locale for display.
+        const byId = (id) => document.getElementById(id);
+        const search = byId("customer-search");
+        const options = byId("customer-options");
+        const promptField = byId("task-prompt");
+        const submitButton = byId("submit-task");
+        const taskList = byId("task-list");
+        const amount = new Intl.NumberFormat(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
+        const timeFormat = new Intl.DateTimeFormat(undefined, { timeStyle: "medium" });
+        const statusLabels = { Queued: "Queued", Processing: "Processing", PendingReview: "Pending Review", Executed: "Executed", Failed: "Failed" };
+
+        // Keep each card's DOM, unsaved comment, and approval state keyed by task ID.
+        const cards = new Map();
+        const drafts = new Map();
+        const reviewErrors = new Map();
+        const approvals = new Set();
+
+        // Hold the latest BC data and the user's current filter and customer selection.
+        let customers = new Map();
+        let tasks = new Map();
+        let selectedCustomer = "";
+        let filter = "all";
+        let optionsIndex = -1;
+        let customerOptions = [];
+        let customersLoaded = false;
+        let submitting = false;
+
+        // Reuse requests in progress and number comment reads to catch late results.
+        let queueRead;
+        let directoryRead;
+        let healthRead;
+        let commentRead = 0;
+
+        // Call the local worker and turn HTTP errors into messages the portal can display.
+        async function api(path, init = {}) {
+            const response = await fetch(path, { cache: "no-store", ...init });
+            if (response.status === 204) return null;
+            let result;
+            try { result = await response.json(); } catch { /* The proxy can return a response without JSON. */ }
+            if (!response.ok) {
+                const detail = Array.isArray(result?.detail) ? result.detail.map((item) => item.msg).join(" ") : result?.detail;
+                throw new Error(detail || `Request failed (HTTP ${response.status}).`);
+            }
+            return result;
+        }
+
+        // Keep the error message useful even if a request fails without details.
+        const errorText = (error) => error instanceof Error ? error.message : "The request could not be completed.";
+
+        // Show or clear an inline message and style it according to the outcome.
+        function setNotice(node, text, isError = false) {
+            node.textContent = text;
+            node.hidden = !text;
+            node.dataset.error = String(isError);
+        }
+
+        // Update both the color and text of the BC connection badge.
+        function updateSync(state) {
+            byId("sync-chip").dataset.state = state;
+            byId("sync-label").textContent = state === "online" ? "BC280 synced" : "BC280 unavailable";
+        }
+
+        // Ask the worker about BC connectivity and the configured model.
+        function refreshHealth() {
+            if (healthRead) return healthRead;
+            healthRead = api("/health").then((health) => {
+                const badge = byId("runtime");
+                badge.textContent = health.mode;
+                badge.title = health.model || "";
+                badge.hidden = !health.mode;
+                updateSync(health.bc_connected ? "online" : "offline");
+            }).catch(() => updateSync("offline")).finally(() => { healthRead = null; });
+            return healthRead;
+        }
+
+        // Use a consistent label in the picker and the task queue.
+        function customerLabel(customer) {
+            return customer ? [customer.no, customer.name].filter(Boolean).join(" · ") : "";
+        }
+
+        // Refresh the customer list and any visible controls that use it.
+        function refreshDirectory() {
+            if (directoryRead) return directoryRead;
+            directoryRead = api("/api/portal/customers").then((rows) => {
+                customers = new Map(rows.map((customer) => [customer.no, customer]));
+                customersLoaded = true;
+                setNotice(byId("customer-error"), "");
+                if (!options.hidden) renderOptions();
+                renderLedger();
+                renderQueue();
+            }).catch((error) => setNotice(byId("customer-error"), errorText(error), true))
+                .finally(() => { directoryRead = null; });
+            return directoryRead;
+        }
+
+        // Expand the customer dropdown and render matches for the current search.
+        function openOptions() {
+            options.hidden = false;
+            search.setAttribute("aria-expanded", "true");
+            renderOptions();
+        }
+
+        // Close the dropdown and restore the confirmed selection after an unfinished search.
+        function closeOptions() {
+            options.hidden = true;
+            optionsIndex = -1;
+            search.setAttribute("aria-expanded", "false");
+            search.removeAttribute("aria-activedescendant");
+            const label = customerLabel(customers.get(selectedCustomer));
+            if (selectedCustomer && label) search.value = label;
+            updateDispatch();
+        }
+
+        // Filter by name or number and build a short list of keyboard-accessible choices.
+        function renderOptions() {
+            optionsIndex = -1;
+            search.removeAttribute("aria-activedescendant");
+            const searchText = search.value === customerLabel(customers.get(selectedCustomer)) ? "" : search.value.toLowerCase().trim();
+            customerOptions = [...customers.values()].filter((customer) =>
+                `${customer.no} ${customer.name || ""}`.toLowerCase().includes(searchText)).slice(0, 80);
+            options.replaceChildren();
+            if (!customerOptions.length) {
+                const empty = document.createElement("p");
+                empty.className = "subtle option-empty";
+                empty.textContent = !customersLoaded ? "Waiting for BC280 customers…" : "No customers match this search.";
+                options.append(empty);
+                return;
+            }
+            // Insert customer values as text so the browser never treats them as markup.
+            customerOptions.forEach((customer, i) => {
+                const button = document.createElement("button");
+                button.type = "button";
+                button.className = "option";
+                button.id = `customer-option-${i}`;
+                button.tabIndex = -1;
+                button.setAttribute("role", "option");
+                button.setAttribute("aria-selected", String(selectedCustomer === customer.no));
+                const number = document.createElement("span");
+                number.className = "option-code";
+                number.textContent = customer.no;
+                button.append(number, document.createTextNode(customer.name || ""));
+                button.addEventListener("mousedown", (event) => event.preventDefault());
+                button.addEventListener("click", () => selectCustomer(customer.no));
+                options.append(button);
+            });
+        }
+
+        // Switch the dispatch form and ledger to the same customer.
+        function selectCustomer(number) {
+            selectedCustomer = number;
+            search.value = customerLabel(customers.get(number));
+            closeOptions();
+            setNotice(byId("dispatch-notice"), "");
+            renderLedger();
+            return refreshComments(true);
+        }
+
+        // Format a BC amount and show a dash for missing or invalid values.
+        function ledgerAmount(value) {
+            if (value === "" || value == null || !Number.isFinite(Number(value))) return "—";
+            return amount.format(Number(value));
+        }
+
+        // Populate the ledger summary and interpret BC's empty blocked values.
+        function renderLedger() {
+            const customer = customers.get(selectedCustomer);
+            byId("ledger-empty").hidden = Boolean(customer);
+            byId("ledger-content").hidden = !customer;
+            const badge = byId("ledger-block");
+            badge.hidden = !customer;
+            if (!customer) return;
+            byId("ledger-name").textContent = customer.name || customer.no;
+            byId("ledger-number").textContent = customer.no;
+            byId("ledger-balance").textContent = ledgerAmount(customer.balanceLcy);
+            byId("ledger-limit").textContent = ledgerAmount(customer.creditLimitLcy);
+            const block = String(customer.blocked ?? "").trim();
+            const unblocked = ["", "none", "blank", "_", "_x0020_"].includes(block.toLowerCase());
+            badge.textContent = unblocked ? "Unblocked" : `Blocked · ${block}`;
+            badge.dataset.state = unblocked ? "Unblocked" : "Blocked";
+        }
+
+        // Read live comments and ignore responses superseded by a newer customer selection or refresh.
+        async function refreshComments(clear = false) {
+            if (!selectedCustomer) return;
+            const number = selectedCustomer;
+            const version = ++commentRead;
+            const list = byId("comments");
+            const message = byId("comments-message");
+            if (clear) {
+                list.replaceChildren();
+                setNotice(message, "Loading BC comments…");
+            }
+            try {
+                const comments = await api(`/api/portal/customers/${encodeURIComponent(number)}/comments`);
+                if (version !== commentRead) return;
+                setNotice(message, comments.length ? "" : "No comments recorded in Business Central.");
+                list.replaceChildren(...comments.map((comment) => {
+                    const item = document.createElement("li");
+                    item.className = "comment-record";
+                    const text = document.createElement("p");
+                    text.textContent = comment.comment;
+                    item.append(text);
+                    // BC can return a minimum date for a comment without a date.
+                    if (comment.commentDate && !comment.commentDate.startsWith("0001-")) {
+                        const date = new Date(`${comment.commentDate}T00:00:00`);
+                        if (!Number.isNaN(+date)) {
+                            const dateNode = document.createElement("time");
+                            dateNode.className = "subtle";
+                            dateNode.dateTime = comment.commentDate;
+                            dateNode.textContent = dateFormat.format(date);
+                            item.append(dateNode);
+                        }
+                    }
+                    return item;
+                }));
+            } catch (error) {
+                if (version === commentRead) setNotice(message, errorText(error), true);
+            }
+        }
+
+        // Enable submission only after choosing a customer and entering a prompt.
+        function updateDispatch() {
+            byId("prompt-count").textContent = `${promptField.value.length} / 500`;
+            const selectionConfirmed = selectedCustomer && search.value === customerLabel(customers.get(selectedCustomer));
+            submitButton.disabled = submitting || !selectionConfirmed || !promptField.value.trim();
+            submitButton.textContent = submitting ? "Submitting to BC280…" : "Submit Request to BC";
+        }
+
+        // Read BC task state without starting overlapping polling requests.
+        function refreshQueue(force = false) {
+            // After a write, wait for any existing read and then request a fresh list.
+            if (queueRead) return force ? queueRead.then(() => refreshQueue()) : queueRead;
+            queueRead = api("/api/portal/tasks").then((rows) => {
+                tasks = new Map(rows.map((task) => [task.id, task]));
+                // Discard local edits when BC no longer has a proposal awaiting review.
+                for (const [id, task] of tasks) {
+                    if (task.status !== "PendingReview") {
+                        drafts.delete(id);
+                        reviewErrors.delete(id);
+                    }
+                }
+                for (const [id, card] of cards) {
+                    if (!tasks.has(id)) {
+                        card.root.remove();
+                        cards.delete(id);
+                        drafts.delete(id);
+                        reviewErrors.delete(id);
+                    }
+                }
+                byId("queue-error").hidden = true;
+                const now = new Date();
+                const updated = byId("queue-updated");
+                updated.hidden = false;
+                updated.dateTime = now.toISOString();
+                updated.textContent = `Synced ${timeFormat.format(now)}`;
+                updateSync("online");
+                updateKpis();
+                renderQueue();
+            }).catch((error) => {
+                const notice = byId("queue-error");
+                notice.textContent = `${errorText(error)}${tasks.size ? " Showing the last successful sync." : ""}`;
+                notice.hidden = false;
+                byId("queue-empty").hidden = true;
+                updateSync("offline");
+            }).finally(() => { queueRead = null; });
+            return queueRead;
+        }
+
+        // Count all tasks by status independently of the visible queue filter.
+        function updateKpis() {
+            const counts = { active: 0, review: 0, done: 0, failed: 0 };
+            for (const { status } of tasks.values()) {
+                if (status === "Queued" || status === "Processing") counts.active++;
+                if (status === "PendingReview") counts.review++;
+                if (status === "Executed") counts.done++;
+                if (status === "Failed") counts.failed++;
+            }
+            for (const [name, count] of Object.entries(counts)) byId(`kpi-${name}`).textContent = count;
+        }
+
+        // Create a card once so polling can update it without interrupting edits.
+        function taskCard(id) {
+            if (cards.has(id)) return cards.get(id);
+            const root = byId("task-template").content.firstElementChild.cloneNode(true);
+            const nodes = Object.fromEntries([...root.querySelectorAll("[data-node]")].map((node) => [node.dataset.node, node]));
+            const card = { root, nodes };
+            nodes.comment.id = `proposal-${id}`;
+            nodes["comment-label"].htmlFor = nodes.comment.id;
+            // Remember the version being edited, even if BC sends a newer one while typing.
+            nodes.comment.addEventListener("input", () => {
+                const task = tasks.get(id);
+                const etag = drafts.get(id)?.etag ?? task["@odata.etag"];
+                drafts.set(id, { etag, value: nodes.comment.value });
+                reviewErrors.delete(id);
+                renderTask(task, card);
+            });
+            nodes.latest.addEventListener("click", () => {
+                drafts.delete(id);
+                reviewErrors.delete(id);
+                renderTask(tasks.get(id), card);
+                nodes.comment.focus();
+            });
+            nodes.approve.addEventListener("click", () => approveTask(id));
+            cards.set(id, card);
+            return card;
+        }
+
+        // Render the saved task and any local edit. Require a fresh review if the version changed.
+        function renderTask(task, card) {
+            const { root, nodes } = card;
+            const draft = drafts.get(task.id);
+            const etag = task["@odata.etag"];
+            const pending = task.status === "PendingReview";
+            const stale = Boolean(draft && draft.etag !== etag);
+            const busy = approvals.has(task.id);
+            const text = draft?.value ?? task.proposedComment ?? "";
+            root.dataset.state = task.status;
+            nodes.customer.textContent = customerLabel(customers.get(task.customerNo)) || task.customerNo;
+            nodes.entry.textContent = `Entry ${task.entryNo}`;
+            nodes.status.textContent = statusLabels[task.status] || task.status;
+            nodes.status.dataset.state = task.status;
+            nodes.prompt.textContent = task.taskPrompt;
+            nodes["reasoning-box"].hidden = !task.agentReasoning;
+            nodes.reasoning.textContent = task.agentReasoning || "";
+            nodes["saved-box"].hidden = pending || !task.proposedComment;
+            nodes["saved-comment"].textContent = task.proposedComment || "";
+            nodes.review.hidden = !pending;
+            if (pending) {
+                if (nodes.comment.value !== text) nodes.comment.value = text;
+                nodes.comment.disabled = busy;
+                nodes["comment-count"].textContent = `${text.length} / 80`;
+                nodes.latest.hidden = !stale;
+                nodes.latest.disabled = busy;
+                nodes.approve.textContent = busy ? "Committing to BC280…" : "Approve & Commit to Business Central";
+                nodes.approve.disabled = busy || stale || !etag || !text.trim() || text.length > 80;
+                setNotice(nodes["review-notice"], stale ? "The BC proposal changed. Load the latest version before approving." : (reviewErrors.get(task.id) || ""), true);
+            }
+        }
+
+        // Keep task cards in BC's order and remove cards outside the active filter.
+        function renderQueue() {
+            const visible = [...tasks.values()].filter((task) => filter === "all" || task.status === "PendingReview");
+            const empty = byId("queue-empty");
+            if (!byId("queue-updated").hidden) {
+                empty.hidden = Boolean(visible.length);
+                empty.textContent = filter === "review" ? "No tasks are awaiting review." : "No tasks in Business Central yet.";
+            }
+            let next = taskList.firstElementChild;
+            for (const task of visible) {
+                const card = taskCard(task.id);
+                renderTask(task, card);
+                if (card.root !== next) taskList.insertBefore(card.root, next);
+                next = card.root.nextElementSibling;
+            }
+            while (next) {
+                const remove = next;
+                next = next.nextElementSibling;
+                remove.remove();
+            }
+        }
+
+        // Submit the confirmed customer and prompt to BC through the worker.
+        async function submitTask(event) {
+            event.preventDefault();
+            if (submitButton.disabled) return;
+            submitting = true;
+            updateDispatch();
+            const notice = byId("dispatch-notice");
+            setNotice(notice, "");
+            try {
+                const task = await api("/api/portal/tasks", {
+                    method: "POST", headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ customerNo: selectedCustomer, taskPrompt: promptField.value.trim() }),
+                });
+                promptField.value = "";
+                setNotice(notice, `Entry ${task.entryNo} submitted to BC280.`);
+                selectFilter("all");
+                await refreshQueue(true);
+            } catch (error) {
+                setNotice(notice, errorText(error), true);
+                // BC may have saved the task even if the request timed out.
+                await refreshQueue(true);
+            } finally {
+                submitting = false;
+                updateDispatch();
+            }
+        }
+
+        // Send the comment and the record version reviewed by the user.
+        async function approveTask(id) {
+            const task = tasks.get(id);
+            const card = cards.get(id);
+            if (!task || !card || card.nodes.approve.disabled) return;
+            const comment = card.nodes.comment.value.trim();
+            approvals.add(id);
+            reviewErrors.delete(id);
+            renderTask(task, card);
+            try {
+                await api(`/api/portal/tasks/${encodeURIComponent(id)}/approve`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json", "If-Match": task["@odata.etag"] },
+                    body: JSON.stringify(comment === task.proposedComment ? {} : { proposedComment: comment }),
+                });
+                // Read the executed task and its saved customer comment back from BC.
+                drafts.delete(id);
+                await Promise.all([selectCustomer(task.customerNo), refreshQueue(true)]);
+            } catch (error) {
+                reviewErrors.set(id, errorText(error));
+                await refreshQueue(true);
+            } finally {
+                approvals.delete(id);
+                renderQueue();
+            }
+        }
+
+        // Change which tasks are shown without changing what is stored in BC.
+        function selectFilter(nextFilter) {
+            filter = nextFilter;
+            document.querySelectorAll("[data-filter]").forEach((button) => {
+                button.setAttribute("aria-pressed", String(button.dataset.filter === filter));
+            });
+            renderQueue();
+        }
+
+        // Wire up typing, selection, and keyboard navigation in the customer picker.
+        search.addEventListener("focus", () => { search.select(); openOptions(); });
+        search.addEventListener("click", () => { if (options.hidden) openOptions(); });
+        search.addEventListener("input", () => { openOptions(); updateDispatch(); });
+        search.addEventListener("keydown", (event) => {
+            if (event.key === "Escape" || event.key === "Tab") { closeOptions(); return; }
+            if (event.key === "Enter" && !options.hidden) {
+                event.preventDefault();
+                const customer = customerOptions[optionsIndex] || customerOptions[0];
+                if (customer) selectCustomer(customer.no);
+                return;
+            }
+            if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+            event.preventDefault();
+            if (options.hidden) openOptions();
+            if (!customerOptions.length) return;
+            const direction = event.key === "ArrowDown" ? 1 : -1;
+            optionsIndex = optionsIndex < 0 && direction < 0 ? customerOptions.length - 1 :
+                (optionsIndex + direction + customerOptions.length) % customerOptions.length;
+            [...options.children].forEach((node, i) => { node.dataset.active = String(i === optionsIndex); });
+            const active = options.children[optionsIndex];
+            search.setAttribute("aria-activedescendant", active.id);
+            active.scrollIntoView({ block: "nearest" });
+        });
+        document.addEventListener("pointerdown", (event) => {
+            if (!byId("customer-picker").contains(event.target)) closeOptions();
+        });
+
+        // Bind the form, preset prompts, queue filters, and manual refresh button.
+        promptField.addEventListener("input", updateDispatch);
+        byId("dispatch-form").addEventListener("submit", submitTask);
+        document.querySelectorAll("[data-prompt]").forEach((button) => button.addEventListener("click", () => {
+            promptField.value = button.dataset.prompt;
+            promptField.focus();
+            updateDispatch();
+        }));
+        document.querySelectorAll("[data-filter]").forEach((button) => button.addEventListener("click", () => selectFilter(button.dataset.filter)));
+        byId("refresh-tasks").addEventListener("click", () => {
+            refreshQueue(true);
+            refreshDirectory();
+            refreshComments();
+            refreshHealth();
+        });
+
+        // Load the initial view, then check tasks more often than account and health data.
+        refreshHealth();
+        refreshDirectory();
+        refreshQueue();
+        setInterval(refreshQueue, 2500);
+        setInterval(() => { refreshHealth(); refreshDirectory(); refreshComments(); }, 12500);
+    </script>
+</body>
+</html>

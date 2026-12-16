@@ -1,0 +1,82 @@
+# Keep local settings and credentials out of Git. The example contains placeholders.
+.env
+.env.*
+*.env
+*.env.*
+!.env.example
+credentials.json
+client_secret*.json
+secrets.json
+secrets.toml
+*.key
+*.pem
+*.pfx
+*.p12
+
+# Business Central packages, generated symbols, and debug snapshots.
+*.app
+.alpackages/
+.snapshots/
+.vscode/*
+!.vscode/launch.json
+
+# Python environments, caches, and local worker data.
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.sqlite3*
+
+# Local logs and temporary publishing checkouts.
+*.log
+.git-publish-*/
+
+# Additional security and generated file exclusions
+.env
+.env.*
+*.env
+*.env.*
+!.env.example
+
+credentials.json
+client_secret*.json
+secrets.json
+secrets.toml
+*.key
+*.pem
+*.pfx
+*.p12
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+
+# Node.js and frontend builds
+node_modules/
+.next/
+dist/
+build/
+coverage/
+
+# Local databases
+*.db
+*.sqlite
+*.sqlite3
+*.sqlite3*
+
+# Business Central
+.alpackages/
+.snapshots/
+*.app
+
+# Logs and local settings
+*.log
+.vscode/
+.idea/
+.git-publish-*/
+

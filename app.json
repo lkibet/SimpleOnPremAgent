@@ -1,0 +1,12 @@
+{
+  "id": "f6dd8bc9-791b-4670-a26c-c84ffd83b5d6",
+  "name": "Simple OnPrem Agent",
+  "publisher": "LocalDev",
+  "version": "1.0.0.0",
+  "runtime": "17.0",
+  "target": "OnPrem",
+  "application": "28.0.0.0",
+  "platform": "28.0.0.0",
+  "features": ["NoImplicitWith"],
+  "idRanges": [{ "from": 50100, "to": 50149 }]
+}
